@@ -6230,7 +6230,7 @@ async function 수파fetch(u, o){ const 실은 = String((o && o.headers && o.hea
 
 const TODAY = (d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'))(new Date());
 
-const BUILD = '628';
+const BUILD = '629';
 /* ══ 앱 안 브라우저 → 바깥 브라우저 · 아이폰 홈 화면 추가 큰 안내 ══ 2026-10-23 대표 「사파리로 열리게 · 데스크 · 회원앱 둘 다 · 글씨 크게 알아보기 쉽게」
    카톡 안 = 카톡 기능(openExternal)으로 사파리 · 크롬에서 다시 연다 · 라인 = openExternalBrowser · 그 밖 앱 안: 안드로이드 = 크롬으로 · 아이폰 = 크게 안내 */
 const 큰안내아이폰 = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -6525,7 +6525,7 @@ function mapWorkouts(wks, witems, wsets){
   기록자칸 = 기록자칸 || wks.some(w => 'by_name' in w);
   return wks.map(w => ({
     id:w.id, mid:w.member_id, date:w.on_date, kind:w.kind, rid:w.routine_id, title:w.title, by_name:w.by_name || '',
-    dur:Number(w.dur||0), done:!!w.done, paint:w.paint || null,
+    dur:Number(w.dur||0), done:!!w.done, paint:'paint' in w ? (w.paint || null) : undefined,      /* 12/16 paint 를 안 받은 줄 = undefined(모름) → 몸판묶음이 열 때 받는다 */
     items: (종묶.get(w.id) || []).slice().sort((a,b)=>a.sort-b.sort).map(i => {
       const [ex,va] = splitV(i.variant_id);
       return { _id:i.id, ex, va, sec:Number(i.sec||0), locked:!!i.locked, memo: i.memo || '',      /* 수업 메모 (55단계 · 2026-10-23) */
@@ -6553,7 +6553,7 @@ async function boot(){
     sget('routines?select=*&order=no'),
     전부받기('routine_items?select=*&order=sort,id'),      /* 12/11 A100 2,316줄을 한 번에 받아 1000줄에서 잘림 → 루틴마다 종목 2개만 보였다 */
     sget('assignments?select=*'),
-    전부받기('workouts?select=*&order=on_date.desc,id.desc'),
+    전부받기('workouts?select=id,member_id,on_date,kind,routine_id,title,started_at,dur,done,updated_at,rec_date,by_name&order=on_date.desc,id.desc'),      /* 12/16 몸 색칠(paint)이 운동 기록의 88%(1MB) — 처음엔 빼고 그 기록을 열 때 받는다(칠받기) · ⚠ workouts 에 칸을 새로 만들면 여기에도 넣는다 */
     전부받기('workout_items?select=*&order=id'),      /* ⛔ 한 번에 받으면 수파베이스가 1000줄에서 자른다 — 11/13 실측 종목 1471 · 세트 4154 중 1000 만 와서 최근 기록 84개가 「기록 없음」 · 1000줄씩 4개 동시로 끝까지 (순서 = id · sort 는 같은 값이 많아 나눠 받으면 빠지거나 겹친다) */
     전부받기('workout_sets?select=*&order=id'),
     sget('comments?select=*&order=created_at.desc&limit=300'),
@@ -10043,6 +10043,7 @@ async function newLive(title, items, kind, rid, mid, by, 기록날, 고침){
   const t0 = (시계는손으로({ kind:kd, by }) || !items.length) ? null : Date.now();
   D.live={ id, mid, title, kind:kd, rid:rid||null, date:TODAY, startAt:t0, born:Date.now(), items, cur:0,
            by:by||'회원', begun: items.length>0, mine:true };   /* 담기만 한 상태면 아직 시작 전 */
+  if(!원) D.live.paint = null;      /* 12/16 새 기록 = 색칠 없음(받을 것 없음) · 지난 기록 수정은 모름 → 칠받기 */
   if(기록날) D.live.기록날 = 기록날;
   if(고침) D.live.고침 = true;
   if(원) D.live.고침원 = 원;      /* 지난 기록 수정 — 띠 「지난 기록 수정 중」 */
@@ -10051,7 +10052,7 @@ async function newLive(title, items, kind, rid, mid, by, 기록날, 고침){
   if(!원) await sv(spost('workouts',[Object.assign({ id, member_id:mid, on_date:TODAY, kind:D.live.kind,
     routine_id:rid||null, title, dur:0, done:false }, 기록날 ? { rec_date:기록날 } : {}, 기록자칸 && 직원기록 ? { by_name:TRAINER } : {})]), '운동 시작');      /* 110단계 — 어떤 길로 닫혀도 데이터베이스가 on_date 를 rec_date 로 맞춘다 */
   for(let i=0;i<items.length;i++) await svNewItem(i);
-  if(!원) D.workouts.unshift({ id, mid, date:TODAY, kind:D.live.kind, rid:rid||null, title, dur:0, done:false, by_name: 직원기록 ? TRAINER : '',
+  if(!원) D.workouts.unshift({ id, mid, date:TODAY, paint:null, kind:D.live.kind, rid:rid||null, title, dur:0, done:false, by_name: 직원기록 ? TRAINER : '',
     items: items.map(it=>({ _id:it._id, ex:it.ex, va:it.va, sec:0, locked:false, sets:[] })) });
   save(); render();
 }
@@ -10290,11 +10291,18 @@ function 이달판(이달, 수업, 개인, 합){ const 부 = {};
   return `<div class="rp3mo"><div class="big">벌써 <b>${이달.length}번</b> 운동했어요${총 > 0 ? `<br>모두 <em>${총.toLocaleString()}kg</em>을 들었어요` : ''}</div>
     <div class="row"><span>🏋 수업 ${수업}</span><span>🏃 개인운동 ${개인}</span></div>
     ${줄.length ? `<div class="pr"><div class="h2">부위별로 든 무게</div>${줄.map(([k, v]) => `<div class="rp3pl"><span class="k"><i style="background:${부위색[k] || '#9a938a'}"></i>${esc(k)}</span><span class="b"><i style="width:${Math.max(4, Math.round(v / 최 * 100))}%;background:${부위색[k] || '#9a938a'}"></i></span><b>${Math.round(v).toLocaleString()}kg</b></div>`).join('')}</div>` : ''}</div>`; }
-function 몸판묶음(w){ const tr = S.who === 'tr', 있음 = 칠선들(w).length;      /* 11/30 회원 = 오늘 할 종목의 부위가 저절로(샘플 · 실제가 같은 길 — 전엔 샘플에만 그림이 나왔다) */
+const 칠모름 = new Set(), 칠받는중 = new Set(); let 칠받기틀 = null;      /* 12/16 처음에 안 받은 몸 색칠을 화면에 나올 때 묶어서 받는다 */
+function 칠받기예약(id){ if(칠받는중.has(id)) return; 칠모름.add(id); clearTimeout(칠받기틀); 칠받기틀 = setTimeout(칠받기, 0); }
+async function 칠받기(){ const ids = [...칠모름]; 칠모름.clear(); if(!ids.length) return; let r; ids.forEach(id => 칠받는중.add(id));      /* 받는 동안 다시 그려져도 또 묻지 않는다 */
+  try{ r = await sget('workouts?select=id,paint&id=in.(' + ids.map(x => '"' + x + '"').join(',') + ')'); }catch(e){ console.error('칠받기', e); return; }finally{ ids.forEach(id => 칠받는중.delete(id)); }
+  let 바뀜 = false; ids.forEach(id => { const x = (r || []).find(z => z.id === id); [칠운동(id), (D.workouts || []).find(w => w.id === id)].forEach(w => { if(w && w.paint === undefined){ w.paint = (x && x.paint) || null; if(w.paint) 바뀜 = true; } }); });
+  if(바뀜) render(); }
+function 몸판묶음(w){ if(w && w.paint === undefined) 칠받기예약(w.id); const tr = S.who === 'tr', 있음 = 칠선들(w).length;      /* 11/30 회원 = 오늘 할 종목의 부위가 저절로(샘플 · 실제가 같은 길 — 전엔 샘플에만 그림이 나왔다) */
   if(!tr && !있음){ const 칸 = [...new Set((w.items || []).filter(it => !isMemo(it.ex) && !(exOf(it.ex) || {}).cardio).flatMap(it => 근칸of(it.ex)))]; if(!칸.length) return ''; setTimeout(몸2채우기, 0);
     return `<div class="bwrap g136b"><img class="b2d" data-k="${esc(칸.join(','))}" alt="오늘 할 운동 부위"></div>`; } setTimeout(몸판그리기, 0); const 열기 = tr ? ` data-act="bpopen:${esc(w.id)}"` : '';
   return `<div class="bwrap"><div class="bpad"${열기} data-w="${esc(w.id)}"><canvas width="1024" height="1024"></canvas><img src="img/body-plan.png" alt="몸 그림" draggable="false"></div>${tr ? `<div class="bdone"><button class="chip" data-act="bpopen:${esc(w.id)}">${있음 ? '칠한 그림 수정' : '몸 색칠하기'}</button></div>` : ''}</div>`; }
-function 칠창열기(id){ document.getElementById('bpfull')?.remove(); const o = document.createElement('div'); o.id = 'bpfull';
+async function 칠창열기(id){ const w0 = 칠운동(id); if(w0 && w0.paint === undefined){ 칠모름.add(id); await 칠받기(); if(w0.paint === undefined){ toast('그림을 못 불러왔어요' + String.fromCharCode(10) + '다시 눌러 주세요'); return; } }      /* 12/16 안 받은 색칠 위에 그리면 옛 색칠을 덮어쓴다 — 받고 연다 */
+  document.getElementById('bpfull')?.remove(); const o = document.createElement('div'); o.id = 'bpfull';
   o.innerHTML = `<div class="bphd"><b>몸 색칠하기</b><button class="chip on" data-act="bpclose">완료</button></div><div class="bpmid"><div class="bpad edit" data-w="${esc(id)}"><canvas width="1024" height="1024"></canvas><img src="img/body-plan.png" alt="몸 그림" draggable="false"></div></div>${붓줄(id)}`;
   document.body.appendChild(o); 몸판그리기(); }
 function 칠창닫기(){ document.getElementById('bpfull')?.remove(); 칠저장지금(); 몸판그리기(); render(); }
