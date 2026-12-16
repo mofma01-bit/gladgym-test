@@ -6230,7 +6230,7 @@ async function 수파fetch(u, o){ const 실은 = String((o && o.headers && o.hea
 
 const TODAY = (d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'))(new Date());
 
-const BUILD = '629';
+const BUILD = '630';
 /* ══ 앱 안 브라우저 → 바깥 브라우저 · 아이폰 홈 화면 추가 큰 안내 ══ 2026-10-23 대표 「사파리로 열리게 · 데스크 · 회원앱 둘 다 · 글씨 크게 알아보기 쉽게」
    카톡 안 = 카톡 기능(openExternal)으로 사파리 · 크롬에서 다시 연다 · 라인 = openExternalBrowser · 그 밖 앱 안: 안드로이드 = 크롬으로 · 아이폰 = 크게 안내 */
 const 큰안내아이폰 = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -6336,6 +6336,11 @@ async function 쪽나눠받기(받기, 끝){ const 다 = [], 첫 = await 받기(
     let 끝남 = false; for(const r of 묶){ if(끝남) break; 다.push(...(r || [])); if(!r || r.length < 1000) 끝남 = true; } if(끝남) break; }
   return 다; }
 async function 전부받기(q){ return 쪽나눠받기(n => sget(q + '&limit=1000&offset=' + (n * 1000)), 100); }
+/* 12/16 세트 받기를 둘로 — 세트 2.1MB 중 절반이 유산소 칸(심박 · 거리 · 속도 · 칼로리 …)의 빈값이었다. 기본 칸은 전부 · 유산소 칸은 값이 든 줄만 받아 id 로 붙인다(줄 수 · 내용 같음)
+   ⚠ mapWorkouts 가 세트에서 새 칸을 읽게 되면 여기 두 목록 중 하나에 넣는다 · hrmax · kcal · cad 는 앱이 안 읽는다 */
+async function 세트받기(){ const [기, 덧] = await Promise.all([전부받기('workout_sets?select=id,item_id,sort,kg,reps,done&order=id'),
+    전부받기('workout_sets?select=id,spd,dist,feel,hr,src&or=(spd.not.is.null,dist.not.is.null,feel.not.is.null,hr.not.is.null,src.not.is.null)&order=id')]);
+  const m = new Map(덧.map(x => [x.id, x])); 유산소칸있나 = true; return 기.map(x => { const d = m.get(x.id); return d ? Object.assign({}, x, d) : x; }); }
 async function sget(q){
   if(RP묶음){ const t = q.split('?')[0]; if(Array.isArray(RP묶음[t])) return RP묶음[t]; if(!사전표들.includes(t)) return []; }
   const r = await 수파fetch(SB_URL + '/rest/v1/' + q, { headers: SB_H, cache: 'no-store' });
@@ -6555,7 +6560,7 @@ async function boot(){
     sget('assignments?select=*'),
     전부받기('workouts?select=id,member_id,on_date,kind,routine_id,title,started_at,dur,done,updated_at,rec_date,by_name&order=on_date.desc,id.desc'),      /* 12/16 몸 색칠(paint)이 운동 기록의 88%(1MB) — 처음엔 빼고 그 기록을 열 때 받는다(칠받기) · ⚠ workouts 에 칸을 새로 만들면 여기에도 넣는다 */
     전부받기('workout_items?select=*&order=id'),      /* ⛔ 한 번에 받으면 수파베이스가 1000줄에서 자른다 — 11/13 실측 종목 1471 · 세트 4154 중 1000 만 와서 최근 기록 84개가 「기록 없음」 · 1000줄씩 4개 동시로 끝까지 (순서 = id · sort 는 같은 값이 많아 나눠 받으면 빠지거나 겹친다) */
-    전부받기('workout_sets?select=*&order=id'),
+    세트받기(),      /* 12/16 기본 칸 + 유산소 칸 값 있는 줄만 */
     sget('comments?select=*&order=created_at.desc&limit=300'),
     sget('member_desc?select=*'),
     sget('intake?select=*'),
