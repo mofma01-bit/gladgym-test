@@ -7,8 +7,8 @@
   "scope": "/gladgym-test/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#131312",
-  "theme_color": "#131312",
+  "background_color": "#efe8df",
+  "theme_color": "#efe8df",
   "lang": "ko",
   "icons": [
     {
